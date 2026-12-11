@@ -87,8 +87,56 @@ const GameApp = (() => {
   let playType = 'single'; // 'single' (單人AI) | 'dual' (雙人)
   let opponentKey = 'eric';
 
-  const ROWS = 4;
-  const COLS = 8;
+  const BOARD_CONFIGS = {
+    small_4x8: {
+      rows: 4, cols: 8, decks: 1, fill: 'full',
+      label: '🟫 4x8 經典小棋盤 (32子)', shortLabel: '4x8 經典',
+      drawNoCaptureLimit: 100, scoreMult: 1.0, movesPar: 45
+    },
+    space_6x8: {
+      rows: 6, cols: 8, decks: 1, fill: 'scatter',
+      label: '🟩 6x8 留空大棋盤 (32子/16空)', shortLabel: '6x8 留空',
+      drawNoCaptureLimit: 120, scoreMult: 1.15, movesPar: 55
+    },
+    large_8x8: {
+      rows: 8, cols: 8, decks: 2, fill: 'full',
+      label: '🟥 8x8 雙副大棋盤 (64子)', shortLabel: '8x8 雙副',
+      drawNoCaptureLimit: 160, scoreMult: 1.35, movesPar: 90
+    }
+  };
+
+  const DOUBLE_COUNTS = { 7: 2, 6: 4, 5: 4, 4: 4, 3: 4, 2: 4, 1: 10 };
+  const BOARD_STORAGE_KEY = 'lianqi_board_mode_v1';
+
+  let boardSizeMode = (typeof localStorage !== 'undefined' && BOARD_CONFIGS[localStorage.getItem(BOARD_STORAGE_KEY)])
+    ? localStorage.getItem(BOARD_STORAGE_KEY)
+    : 'small_4x8';
+  let ROWS = 4;
+  let COLS = 8;
+  let ACTIVE_PIECE_DEFS = PIECE_DEFS;
+  let TOTAL_PIECES = 32;
+  let TOTAL_MATERIAL = 1036;
+  let dadComboPlan = [];
+  let turnHistoryHashes = {};
+
+  function getActivePieceDefs(mode = boardSizeMode) {
+    const cfg = BOARD_CONFIGS[mode] || BOARD_CONFIGS.small_4x8;
+    if (cfg.decks === 1) return PIECE_DEFS;
+    const out = { red: [], black: [] };
+    ['red', 'black'].forEach(c => {
+      out[c] = PIECE_DEFS[c].map(p => ({ ...p, count: (DOUBLE_COUNTS[p.rank] || p.count) }));
+    });
+    return out;
+  }
+
+  function applyBoardConfig() {
+    const cfg = BOARD_CONFIGS[boardSizeMode] || BOARD_CONFIGS.small_4x8;
+    ROWS = cfg.rows;
+    COLS = cfg.cols;
+    ACTIVE_PIECE_DEFS = getActivePieceDefs(boardSizeMode);
+    TOTAL_PIECES = 32 * cfg.decks;
+    TOTAL_MATERIAL = 1036 * cfg.decks;
+  }
   let board = [];
   let playerColor = null;
   let opponentColor = null;
@@ -253,14 +301,36 @@ const GameApp = (() => {
     showScreen('screen-home');
   }
 
+  function updateOpponentsIndicator() {
+    const indicator = document.getElementById('opponents-rule-indicator');
+    const cfg = BOARD_CONFIGS[boardSizeMode] || BOARD_CONFIGS.small_4x8;
+    if (indicator) {
+      const ruleText = (ruleMode === 'lianqi') ? '🔥 連棋大挑戰 (連吃版)' : '🎯 傳統經典暗棋 (一步棋版)';
+      indicator.textContent = `當前玩法：${ruleText} ｜ ${cfg.shortLabel}`;
+    }
+  }
+
+  function setBoardSize(mode) {
+    if (!BOARD_CONFIGS[mode]) return;
+    boardSizeMode = mode;
+    if (typeof localStorage !== 'undefined') {
+      try { localStorage.setItem(BOARD_STORAGE_KEY, mode); } catch (e) {}
+    }
+    initAudioContext();
+    playSynthSfx('move');
+    ['small_4x8', 'space_6x8', 'large_8x8'].forEach(m => {
+      const btn = document.getElementById(`btn-board-${m}`);
+      if (btn) btn.classList.toggle('active', m === mode);
+    });
+    updateOpponentsIndicator();
+  }
+
   function chooseRuleMode(mode) {
     ruleMode = mode;
     initAudioContext();
     playSynthSfx('move');
-    const indicator = document.getElementById('opponents-rule-indicator');
-    if (indicator) {
-      indicator.textContent = (ruleMode === 'lianqi') ? '當前玩法：🔥 連棋大挑戰 (連吃版)' : '當前玩法：🎯 傳統經典暗棋 (一步棋版)';
-    }
+    updateOpponentsIndicator();
+    setBoardSize(boardSizeMode);
     showOpponents();
   }
 
@@ -400,6 +470,7 @@ const GameApp = (() => {
   }
 
   function startNewGame() {
+    applyBoardConfig();
     closeModals();
     isGameOver = false;
     isActionLocked = false;
@@ -413,6 +484,8 @@ const GameApp = (() => {
     comboCount = 0;
     consecutiveNoCapture = 0;
     deadPieces = { red: [], black: [] };
+    dadComboPlan = [];
+    turnHistoryHashes = {};
 
     createShuffledBoard();
     updateUIHeader();
@@ -420,18 +493,19 @@ const GameApp = (() => {
     renderGraveyards();
 
     const modeName = (ruleMode === 'lianqi') ? '🔥 連棋模式 (連吃版)' : '🎯 傳統暗棋 (一步版)';
+    const cfg = BOARD_CONFIGS[boardSizeMode] || BOARD_CONFIGS.small_4x8;
     const oppTip = (playType === 'single' && OPPONENT_PROFILES[opponentKey]?.tip)
       ? `｜${OPPONENT_PROFILES[opponentKey].tip}`
       : '';
-    updateStatusTip(`🎲 ${modeName}開始！請翻開暗棋決定陣營${oppTip}`);
+    updateStatusTip(`🎲 ${modeName} [${cfg.shortLabel}] 開始！請翻開暗棋決定陣營${oppTip}`);
     showScreen('screen-game');
   }
 
-  // --- 洗牌與 4x8 棋盤鋪設 ---
+  // --- 洗牌與動態棋盤鋪設 (支援 4x8 / 6x8留空 / 8x8雙副) ---
   function createShuffledBoard() {
     const piecesPool = [];
     ['red', 'black'].forEach(c => {
-      PIECE_DEFS[c].forEach(pDef => {
+      ACTIVE_PIECE_DEFS[c].forEach(pDef => {
         for (let i = 0; i < pDef.count; i++) {
           piecesPool.push({
             id: `${c}_${pDef.name}_${i}`,
@@ -444,6 +518,11 @@ const GameApp = (() => {
       });
     });
 
+    const totalCells = ROWS * COLS;
+    while (piecesPool.length < totalCells) {
+      piecesPool.push(null); // 6x8 留空格：隨機散佈 16 個空格
+    }
+
     // Fisher-Yates 洗牌
     for (let i = piecesPool.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
@@ -455,11 +534,12 @@ const GameApp = (() => {
     for (let r = 0; r < ROWS; r++) {
       const row = [];
       for (let c = 0; c < COLS; c++) {
+        const p = piecesPool[idx++];
         row.push({
           r,
           c,
-          revealed: false,
-          piece: piecesPool[idx++]
+          revealed: p === null,
+          piece: p
         });
       }
       board.push(row);
@@ -577,7 +657,7 @@ const GameApp = (() => {
     if (!color) return true;
     for (let r = 0; r < ROWS; r++) {
       for (let c = 0; c < COLS; c++) {
-        if (!board[r][c].revealed) return true;
+        if (!board[r][c].revealed && board[r][c].piece) return true;
       }
     }
     for (let r = 0; r < ROWS; r++) {
@@ -624,7 +704,7 @@ const GameApp = (() => {
     }
 
     // 點擊暗棋
-    if (!cell.revealed) {
+    if (!cell.revealed && cell.piece) {
       if (selectedPos) {
         const blindMatch = validTargets.find(t => t.r === r && t.c === c && (t.type === 'blind_capture' || t.type === 'cannon_unrevealed'));
         if (blindMatch) {
@@ -731,8 +811,9 @@ const GameApp = (() => {
       renderBoard();
       updateStatusTip(`走子：${attacker.name} 移動至新位置。`);
 
-      if (consecutiveNoCapture >= 100) {
-        triggerGameOver('draw', '雙方連續 100 回合未發生吃子，依規則判定和棋！');
+      const drawLimit = (BOARD_CONFIGS[boardSizeMode] && BOARD_CONFIGS[boardSizeMode].drawNoCaptureLimit) || 100;
+      if (consecutiveNoCapture >= drawLimit) {
+        triggerGameOver('draw', `雙方連續 ${drawLimit} 回合未發生吃子，依規則判定和棋！`);
         return;
       }
 
@@ -1216,7 +1297,7 @@ const GameApp = (() => {
         const adj = targetBoard[nr][nc];
         if (adj.revealed && adj.piece && adj.piece.color !== aiColor) {
           if (canCapture(piece, adj.piece)) threats++;
-        } else if (!adj.revealed) {
+        } else if (!adj.revealed && adj.piece) {
           threats += 0.35; // 未翻開暗棋視為潛在威脅目標
         }
       }
@@ -1360,11 +1441,11 @@ const GameApp = (() => {
     return bonus;
   }
 
-  // ─── 動態算牌引擎：盤點未揭曉暗棋池分佈 ───
+  // ─── 動態算牌引擎：盤點未揭曉暗棋池分佈（支援單副 32 子與雙副 64 子） ───
   function getUnrevealedPieceDistribution() {
     const counts = { red: {}, black: {} };
-    PIECE_DEFS.red.forEach(p => { counts.red[p.name] = { count: p.count, rank: p.rank, isCannon: p.isCannon, color: 'red' }; });
-    PIECE_DEFS.black.forEach(p => { counts.black[p.name] = { count: p.count, rank: p.rank, isCannon: p.isCannon, color: 'black' }; });
+    ACTIVE_PIECE_DEFS.red.forEach(p => { counts.red[p.name] = { count: p.count, rank: p.rank, isCannon: p.isCannon, color: 'red' }; });
+    ACTIVE_PIECE_DEFS.black.forEach(p => { counts.black[p.name] = { count: p.count, rank: p.rank, isCannon: p.isCannon, color: 'black' }; });
 
     // 扣除盤面已翻開棋子
     for (let r = 0; r < ROWS; r++) {
@@ -1374,7 +1455,7 @@ const GameApp = (() => {
           const col = cell.piece.color;
           const name = cell.piece.name;
           if (counts[col] && counts[col][name]) {
-            counts[col][name].count--;
+            counts[col][name].count = Math.max(0, counts[col][name].count - 1);
           }
         }
       }
@@ -1385,7 +1466,7 @@ const GameApp = (() => {
       if (deadPieces[color]) {
         deadPieces[color].forEach(name => {
           if (counts[color] && counts[color][name]) {
-            counts[color][name].count--;
+            counts[color][name].count = Math.max(0, counts[color][name].count - 1);
           }
         });
       }
@@ -1531,6 +1612,44 @@ const GameApp = (() => {
     return firstGain + rolloutChain(baseSnap, action.r, action.c, 1);
   }
 
+  function buildPublicSnapshotForDad() {
+    const publicBoard = [];
+    for (let r = 0; r < ROWS; r++) {
+      const row = [];
+      for (let c = 0; c < COLS; c++) {
+        const cell = board[r][c];
+        if (cell.revealed && cell.piece) {
+          row.push({ revealed: true, hasPiece: true, color: cell.piece.color, rank: cell.piece.rank });
+        } else if (!cell.revealed && cell.piece) {
+          // 公平性紅線：完全剝除未翻開棋子真實身分，絕不洩漏給 DadEngine
+          row.push({ revealed: false, hasPiece: true });
+        } else {
+          row.push({ revealed: true, hasPiece: false });
+        }
+      }
+      publicBoard.push(row);
+    }
+
+    const hiddenCounts = new Array(14).fill(0);
+    const dist = getUnrevealedPieceDistribution();
+    for (let i = 0; i < dist.length; i++) {
+      const p = dist[i];
+      const idx = (p.color === 'red') ? (p.rank - 1) : (6 + p.rank);
+      if (idx >= 0 && idx < 14) hiddenCounts[idx]++;
+    }
+
+    return {
+      rows: ROWS,
+      cols: COLS,
+      ruleMode,
+      aiColor: opponentColor,
+      playerColor,
+      publicBoard,
+      hiddenCounts,
+      historyHashes: turnHistoryHashes
+    };
+  }
+
   // --- 電腦 AI 行動決策 (4 級智慧評估引擎) ---
   function executeAiTurn() {
     if (isGameOver || currentTurn !== 'opponent') return;
@@ -1538,11 +1657,38 @@ const GameApp = (() => {
     const aiColor = opponentColor;
     const aiLevel = OPPONENT_PROFILES[opponentKey].level; // 1: Boy, 2: Girl, 3: Mother, 4: Father
 
+    // === LEVEL 4 (Father / Dad) 優先分流至 Multi-ply Iterative Deepening DadEngine ===
+    if (aiLevel === 4 && typeof DadEngine !== 'undefined' && aiColor) {
+      try {
+        dadComboPlan = [];
+        const snapshot = buildPublicSnapshotForDad();
+        const plan = DadEngine.chooseTurn(snapshot, { deadlineMs: 220 });
+        if (plan) {
+          if (plan.type === 'flip') {
+            executeFlip(plan.r, plan.c);
+            return;
+          }
+          const cell = board[plan.fromR] && board[plan.fromR][plan.fromC];
+          if (cell && cell.revealed && cell.piece && cell.piece.color === aiColor) {
+            const legal = getLegalActionsForPiece(plan.fromR, plan.fromC);
+            const matched = legal.find(a => a.r === plan.action.r && a.c === plan.action.c && a.type === plan.action.type);
+            if (matched) {
+              dadComboPlan = Array.isArray(plan.comboPlan) ? plan.comboPlan.slice() : [];
+              executeCaptureOrMove(plan.fromR, plan.fromC, matched);
+              return;
+            }
+          }
+        }
+      } catch (err) {
+        console.warn('DadEngine fallback to legacy Level 4:', err);
+      }
+    }
+
     // 收集所有未翻開的暗棋格子
     const unrevealedCells = [];
     for (let r = 0; r < ROWS; r++) {
       for (let c = 0; c < COLS; c++) {
-        if (!board[r][c].revealed) {
+        if (!board[r][c].revealed && board[r][c].piece) {
           unrevealedCells.push({ r, c });
         }
       }
@@ -1729,7 +1875,7 @@ const GameApp = (() => {
 
     const aiTotalVal = calcTotalAiPieceValue();
     const playerTotalVal = calcTotalPlayerPieceValue();
-    const hasAdvantage = (aiTotalVal - playerTotalVal) > 35;
+    const hasAdvantage = (aiTotalVal - playerTotalVal) > Math.round(TOTAL_MATERIAL * 0.034);
 
     function calcOpponentCounterPenalty(fromR, fromC, toR, toC, l4Weight = 2.8, l3Weight = 1.6) {
       const snap = copyBoardSnap();
@@ -1821,8 +1967,10 @@ const GameApp = (() => {
       }
 
       // 3. 佔據中心區域控制權
-      const distToCenter = Math.abs(item.action.r - 1.5) + Math.abs(item.action.c - 3.5);
-      score += (5 - distToCenter) * (aiLevel === 4 ? 4 : 3);
+      const centerR = (ROWS - 1) / 2;
+      const centerC = (COLS - 1) / 2;
+      const distToCenter = Math.abs(item.action.r - centerR) + Math.abs(item.action.c - centerC);
+      score += (Math.max(centerR, centerC) + 1.5 - distToCenter) * (aiLevel === 4 ? 4 : 3);
 
       // 4. 走步後讓友軍形成保護鏈（聚兵協同防守，Level 3 & 4 均具備）
       const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]];
@@ -1937,7 +2085,7 @@ const GameApp = (() => {
       if (friendlyProtectCount > 0) score += friendlyProtectCount * (aiLevel === 4 ? 24 : 18);
 
       // 邊角安全開局加成（開局未翻開棋子多時，邊角僅 2~3 個鄰居，較不易四面受敵）
-      if (unrevealedCells.length >= 20) {
+      if (unrevealedCells.length >= Math.ceil(TOTAL_PIECES * 0.625)) {
         const isCorner = (cell.r === 0 || cell.r === ROWS - 1) && (cell.c === 0 || cell.c === COLS - 1);
         const isEdge = (cell.r === 0 || cell.r === ROWS - 1 || cell.c === 0 || cell.c === COLS - 1);
         if (isCorner) score += (aiLevel === 4 ? 14 : 9);
@@ -1945,7 +2093,7 @@ const GameApp = (() => {
       }
 
       // 兵力優勢時降低翻棋率（優先吃子打擊與簡化局面）
-      if (aiTotalVal > 180 && captures.length > 0) {
+      if (aiTotalVal > Math.round(TOTAL_MATERIAL * 0.174) && captures.length > 0) {
         score -= (aiLevel === 4 ? 50 : 30);
       }
 
@@ -2006,6 +2154,36 @@ const GameApp = (() => {
     if (capturable.length > 0) {
       const aiPiece = board[comboPos.r][comboPos.c].piece;
       const aiLevel = OPPONENT_PROFILES[opponentKey].level;
+
+      // Level 4 優先沿用 DadEngine 的連吃計畫，或於 110ms 內動態重算
+      if (aiLevel === 4 && typeof DadEngine !== 'undefined') {
+        if (dadComboPlan.length > 0) {
+          const nextStep = dadComboPlan.shift();
+          const matched = capturable.find(a => a.r === nextStep.r && a.c === nextStep.c && a.type === nextStep.type);
+          if (matched) {
+            executeCaptureOrMove(comboPos.r, comboPos.c, matched);
+            return;
+          }
+          dadComboPlan = [];
+        }
+        try {
+          const cont = DadEngine.chooseComboContinuation(buildPublicSnapshotForDad(), comboPos.r, comboPos.c, { deadlineMs: 110 });
+          if (cont && cont.stop) {
+            finishCombo();
+            return;
+          }
+          if (cont && cont.action) {
+            const matched = capturable.find(a => a.r === cont.action.r && a.c === cont.action.c && a.type === cont.action.type);
+            if (matched) {
+              dadComboPlan = Array.isArray(cont.comboPlan) ? cont.comboPlan.slice() : [];
+              executeCaptureOrMove(comboPos.r, comboPos.c, matched);
+              return;
+            }
+          }
+        } catch (err) {
+          console.warn('DadEngine combo fallback:', err);
+        }
+      }
 
       // 優先吃已知高價值明棋
       const revealedCaptures = capturable.filter(a => a.type === 'capture');
@@ -2157,7 +2335,7 @@ const GameApp = (() => {
     for (let r = 0; r < ROWS; r++) {
       for (let c = 0; c < COLS; c++) {
         const cell = board[r][c];
-        if (!cell.revealed) {
+        if (!cell.revealed && cell.piece) {
           if (cell.piece.color === 'red') redCount++;
           else blackCount++;
         } else if (cell.piece) {
@@ -2453,11 +2631,12 @@ const GameApp = (() => {
       }
     }
 
+    const cfg = BOARD_CONFIGS[boardSizeMode] || BOARD_CONFIGS.small_4x8;
     const base = 800;
     const comboBonus = currentMatchMaxCombo * 130;
-    const pieceBonus = remainingPieces * 45;
-    const efficiency = Math.max(0, (45 - currentMatchMoves) * 15);
-    const score = Math.round((base + comboBonus + pieceBonus + efficiency) * mult);
+    const pieceBonus = Math.round((remainingPieces / (16 * cfg.decks)) * 16 * 45);
+    const efficiency = Math.max(0, (cfg.movesPar - currentMatchMoves) * 15);
+    const score = Math.round((base + comboBonus + pieceBonus + efficiency) * mult * cfg.scoreMult);
     return score;
   }
 
@@ -2783,6 +2962,9 @@ const GameApp = (() => {
     const container = document.getElementById('board-container');
     if (!container) return;
     container.innerHTML = '';
+    container.style.setProperty('--board-cols', COLS);
+    container.style.setProperty('--board-rows', ROWS);
+    container.dataset.board = boardSizeMode;
 
     for (let r = 0; r < ROWS; r++) {
       for (let c = 0; c < COLS; c++) {
@@ -2808,7 +2990,7 @@ const GameApp = (() => {
           const pieceDiv = document.createElement('div');
           pieceDiv.className = 'piece';
 
-          if (!cell.revealed) {
+          if (!cell.revealed && cell.piece) {
             pieceDiv.classList.add('hidden-piece');
           } else {
             pieceDiv.classList.add('revealed', cell.piece.color);
@@ -2858,6 +3040,7 @@ const GameApp = (() => {
     showHome,
     showOpponents,
     chooseRuleMode,
+    setBoardSize,
     setPlayType,
     selectOpponent,
     startDualGameDirect,

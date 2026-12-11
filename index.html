@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>象棋大對決 🎲 暗棋與連棋 (iPad 優化版)</title>
-  <link rel="stylesheet" href="style.css?v=20261122_ai_v2">
+  <link rel="stylesheet" href="style.css?v=20261212_dad100x">
 </head>
 <body>
   <div id="app-container">
@@ -90,6 +90,13 @@
         <button id="btn-tab-dual" class="tab-btn" onclick="GameApp.setPlayType('dual')">👥 雙人面對面</button>
       </div>
 
+      <!-- 棋盤尺寸選擇器 (小棋盤 vs 留空大棋盤 vs 雙副大棋盤) -->
+      <div class="board-size-toggle" role="group" aria-label="棋盤尺寸選擇">
+        <button id="btn-board-small_4x8" class="board-size-btn active" onclick="GameApp.setBoardSize('small_4x8')">🟫 4×8 經典小棋盤<br><small>32子鋪滿</small></button>
+        <button id="btn-board-space_6x8" class="board-size-btn" onclick="GameApp.setBoardSize('space_6x8')">🟩 6×8 留空大棋盤<br><small>32子・16空格自由走</small></button>
+        <button id="btn-board-large_8x8" class="board-size-btn" onclick="GameApp.setBoardSize('large_8x8')">🟥 8×8 雙副大棋盤<br><small>64子・雙倍大決戰</small></button>
+      </div>
+
       <!-- 電腦對戰即時勝率統計總覽條 -->
       <div class="ai-battle-stats-bar" id="ai-stats-summary-bar" onclick="GameApp.openStatsModal()">
         <div class="stats-bar-item">
@@ -146,10 +153,10 @@
             <div class="opponent-avatar">👨</div>
             <div class="opponent-name">Father</div>
             <div class="opponent-code">(Dad)</div>
-            <div class="opponent-badge diff-master">⭐⭐⭐⭐ 最難 (大師級 Master)</div>
+            <div class="opponent-badge diff-master">⭐⭐⭐⭐ 最難 (最強大師級 Master)</div>
             <div class="opponent-stat-pill" id="stat-opp-davis">0 戰 0 勝 (勝率 0%)</div>
-            <div class="opponent-desc">【終極大師】6-ply 分支連殺、敵方2-ply連吃預判、動態算牌與殘局必勝追殺！</div>
-            <div class="opponent-tip-box">💡 <strong>教學提示</strong>：Dad 會識破送吃連殺陷阱，切忌輕易送子，保留雙炮打擊！</div>
+            <div class="opponent-desc">【最強大師】Multi-ply Expectimax + Alpha-Beta、連吃靜態延伸與220ms時間保護！</div>
+            <div class="opponent-tip-box">💡 <strong>教學提示</strong>：Dad 會往後算多回合並精算暗棋機率，善用翻棋運氣與雙線威脅才有機會！</div>
           </div>
         </div>
 
@@ -557,6 +564,7 @@
 
   </div>
 
-  <script src="game.js?v=20261122_ai_v2"></script>
+  <script src="ai-dad.js?v=20261212_dad100x"></script>
+  <script src="game.js?v=20261212_dad100x"></script>
 </body>
 </html>

@@ -801,17 +801,71 @@ h1.game-title {
 }
 
 .board-container {
+  --board-cols: 8;
+  --board-rows: 4;
   background: radial-gradient(circle, #f3d49b 0%, #dbaf6d 60%, #b38547 100%);
   border: 10px solid #4a2810;
   border-radius: 20px;
   box-shadow: 0 16px 36px rgba(0,0,0,0.7), inset 0 2px 8px rgba(255,255,255,0.4), inset 0 -3px 8px rgba(0,0,0,0.5);
   display: grid;
-  grid-template-columns: repeat(8, 1fr);
-  grid-template-rows: repeat(4, 1fr);
+  grid-template-columns: repeat(var(--board-cols), 1fr);
+  grid-template-rows: repeat(var(--board-rows), 1fr);
   gap: 6px;
   padding: 10px;
   width: 100%;
-  aspect-ratio: 8 / 4.3;
+  max-height: calc(100vh - 210px);
+  aspect-ratio: var(--board-cols) / calc(var(--board-rows) * 1.075);
+  margin: 0 auto;
+}
+
+.board-container[data-board="space_6x8"] {
+  gap: 4px;
+  padding: 8px;
+  border-width: 8px;
+}
+
+.board-container[data-board="large_8x8"] {
+  gap: 3px;
+  padding: 6px;
+  border-width: 7px;
+}
+
+.board-container[data-board="large_8x8"] .board-cell {
+  border-radius: 8px;
+}
+
+.board-container[data-board="large_8x8"] .piece {
+  font-size: clamp(0.85rem, 3.3vw, 1.5rem);
+}
+
+.board-size-toggle {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin: 0 auto 14px;
+  max-width: 600px;
+  width: 95%;
+}
+
+.board-size-btn {
+  flex: 1 1 150px;
+  background: rgba(62, 39, 35, 0.85);
+  color: #d7ccc8;
+  border: 2px solid #795548;
+  border-radius: 14px;
+  padding: 8px 10px;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.board-size-btn.active {
+  background: linear-gradient(135deg, #ffb300, #fb8c00);
+  color: #211005;
+  border-color: #ffe082;
+  box-shadow: 0 4px 12px rgba(255, 179, 0, 0.45);
 }
 
 /* 棋格 */
