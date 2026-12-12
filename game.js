@@ -2405,7 +2405,7 @@ const GameApp = (() => {
     if (isFetchingCloud) return cachedCloudLeaderboard;
     isFetchingCloud = true;
     try {
-      const url = `https://firestore.googleapis.com/v1/projects/${FIRESTORE_CONFIG.projectId}/databases/(default)/documents/${FIRESTORE_CONFIG.collection}?key=${FIRESTORE_CONFIG.apiKey}&pageSize=150`;
+      const url = `https://firestore.googleapis.com/v1/projects/${FIRESTORE_CONFIG.projectId}/databases/(default)/documents/${FIRESTORE_CONFIG.collection}?key=${FIRESTORE_CONFIG.apiKey}&orderBy=score%20desc&pageSize=300`;
       const resp = await fetch(url);
       if (resp.ok) {
         const data = await resp.json();

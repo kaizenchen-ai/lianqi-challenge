@@ -19,7 +19,7 @@ service cloud.firestore {
     // Validate a leaderboard score submission
     function isValidLeaderboardEntry(data) {
       return hasAll(data, ['name', 'score', 'opponent', 'mode'])
-        && hasOnly(data, ['name', 'score', 'opponent', 'mode', 'createdAt', 'date'])
+        && hasOnly(data, ['name', 'score', 'opponent', 'mode', 'board', 'createdAt', 'date'])
         // Player name: string between 1 and 20 characters
         && data.name is string
         && data.name.size() >= 1
@@ -36,6 +36,8 @@ service cloud.firestore {
         && data.mode is string
         && data.mode.size() >= 1
         && data.mode.size() <= 30
+        // Optional board: string in allowed board variants
+        && (!('board' in data) || (data.board is string && data.board in ['small_4x8', 'space_6x8', 'large_8x8']))
         // Optional createdAt: timestamp (with 5-minute clock drift allowance) or string
         && (!('createdAt' in data) || (data.createdAt is timestamp && data.createdAt <= request.time + duration.value(5, 'm')) || (data.createdAt is string && data.createdAt.size() <= 50))
         // Optional date: string (e.g. 'YYYY-MM-DD')
