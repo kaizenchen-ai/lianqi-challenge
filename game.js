@@ -2372,29 +2372,58 @@ const GameApp = (() => {
 
   let cachedCloudLeaderboard = null;
   let isFetchingCloud = false;
+  let activeLeaderboardBoard = 'small_4x8';
+
+  function normalizeEntryBoard(entry) {
+    return (entry && entry.board && BOARD_CONFIGS[entry.board]) ? entry.board : 'small_4x8';
+  }
+
+  function pruneLeaderboardEntries(entries) {
+    const grouped = { small_4x8: [], space_6x8: [], large_8x8: [] };
+    (entries || []).forEach(e => {
+      const b = normalizeEntryBoard(e);
+      grouped[b].push({ ...e, board: b });
+    });
+    const merged = [];
+    Object.keys(grouped).forEach(b => {
+      grouped[b].sort((a, c) => c.score - a.score);
+      merged.push(...grouped[b].slice(0, 20));
+    });
+    return merged;
+  }
+
+  function getLeaderboardForBoard(boardMode = activeLeaderboardBoard) {
+    const target = BOARD_CONFIGS[boardMode] ? boardMode : 'small_4x8';
+    const all = cachedCloudLeaderboard || getStoredLeaderboard();
+    return all
+      .filter(e => normalizeEntryBoard(e) === target)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 20);
+  }
 
   async function fetchCloudLeaderboard() {
     if (isFetchingCloud) return cachedCloudLeaderboard;
     isFetchingCloud = true;
     try {
-      const url = `https://firestore.googleapis.com/v1/projects/${FIRESTORE_CONFIG.projectId}/databases/(default)/documents/${FIRESTORE_CONFIG.collection}?key=${FIRESTORE_CONFIG.apiKey}&pageSize=50`;
+      const url = `https://firestore.googleapis.com/v1/projects/${FIRESTORE_CONFIG.projectId}/databases/(default)/documents/${FIRESTORE_CONFIG.collection}?key=${FIRESTORE_CONFIG.apiKey}&pageSize=150`;
       const resp = await fetch(url);
       if (resp.ok) {
         const data = await resp.json();
         const docs = data.documents || [];
         const entries = docs.map(doc => {
           const f = doc.fields || {};
+          const rawBoard = f.board ? f.board.stringValue : 'small_4x8';
           return {
             name: f.name ? f.name.stringValue : '無名英雄',
             score: f.score ? parseInt(f.score.integerValue || f.score.doubleValue || '0', 10) : 0,
             opponent: f.opponent ? f.opponent.stringValue : '電腦',
             mode: f.mode ? f.mode.stringValue : '🔥 連棋',
+            board: BOARD_CONFIGS[rawBoard] ? rawBoard : 'small_4x8',
             date: f.date ? f.date.stringValue : (f.createdAt ? f.createdAt.timestampValue.split('T')[0] : '')
           };
         });
-        entries.sort((a, b) => b.score - a.score);
         if (entries.length > 0) {
-          cachedCloudLeaderboard = entries.slice(0, 20);
+          cachedCloudLeaderboard = pruneLeaderboardEntries(entries);
           saveStoredLeaderboard(cachedCloudLeaderboard);
           updateSyncIndicator(true);
           return cachedCloudLeaderboard;
@@ -2418,6 +2447,7 @@ const GameApp = (() => {
           score: { integerValue: String(entry.score) },
           opponent: { stringValue: String(entry.opponent).slice(0, 30) },
           mode: { stringValue: String(entry.mode).slice(0, 30) },
+          board: { stringValue: normalizeEntryBoard(entry) },
           date: { stringValue: String(entry.date || new Date().toISOString().split('T')[0]).slice(0, 30) },
           createdAt: { timestampValue: new Date().toISOString() }
         }
@@ -2511,13 +2541,18 @@ const GameApp = (() => {
             modified = true;
           }
 
-          // 4. 依照分數高低自然排序（完全動態排列）
-          parsed.sort((a, b) => b.score - a.score);
+          parsed.forEach(m => {
+            if (!m.board || !BOARD_CONFIGS[m.board]) {
+              m.board = 'small_4x8';
+              modified = true;
+            }
+          });
 
-          if (modified) {
-            saveStoredLeaderboard(parsed.slice(0, 20));
+          const pruned = pruneLeaderboardEntries(parsed);
+          if (modified || pruned.length !== parsed.length) {
+            saveStoredLeaderboard(pruned);
           }
-          return parsed.slice(0, 20);
+          return pruned;
         }
       }
 
@@ -2693,10 +2728,35 @@ const GameApp = (() => {
     }
   }
 
+  function switchLeaderboardBoard(boardMode) {
+    if (!BOARD_CONFIGS[boardMode]) return;
+    activeLeaderboardBoard = boardMode;
+    ['small_4x8', 'space_6x8', 'large_8x8'].forEach(m => {
+      const btn = document.getElementById(`btn-lb-board-${m}`);
+      if (btn) btn.classList.toggle('active', m === boardMode);
+    });
+    renderLeaderboard();
+  }
+
   function renderLeaderboard() {
-    const lb = cachedCloudLeaderboard || getStoredLeaderboard();
+    const lb = getLeaderboardForBoard(activeLeaderboardBoard);
     const tbody = document.getElementById('leaderboard-tbody');
     if (!tbody) return;
+    ['small_4x8', 'space_6x8', 'large_8x8'].forEach(m => {
+      const btn = document.getElementById(`btn-lb-board-${m}`);
+      if (btn) btn.classList.toggle('active', m === activeLeaderboardBoard);
+    });
+    if (lb.length === 0) {
+      const cfg = BOARD_CONFIGS[activeLeaderboardBoard] || BOARD_CONFIGS.small_4x8;
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="5" style="text-align: center; padding: 24px 12px; color: #bcaaa4;">
+            🏆 <strong>${cfg.shortLabel}</strong> 目前尚無英雄紀錄，快去挑戰搶下第一名吧！
+          </td>
+        </tr>
+      `;
+      return;
+    }
     tbody.innerHTML = lb.map((row, idx) => {
       let rankIcon = `#${idx + 1}`;
       let rankClass = '';
@@ -2717,6 +2777,7 @@ const GameApp = (() => {
   }
 
   function openLeaderboard() {
+    activeLeaderboardBoard = BOARD_CONFIGS[boardSizeMode] ? boardSizeMode : 'small_4x8';
     renderLeaderboard();
     const m = document.getElementById('modal-leaderboard');
     if (m) m.classList.add('active');
@@ -2761,16 +2822,17 @@ const GameApp = (() => {
       score: lastCalculatedScore,
       opponent: oppName,
       mode: modeName,
+      board: boardSizeMode,
       date: new Date().toISOString().split('T')[0]
     };
 
-    // 本機即時寫入快取
-    const lb = cachedCloudLeaderboard || getStoredLeaderboard();
+    // 本機即時寫入快取（分盤面各留 Top 20）
+    const lb = cachedCloudLeaderboard ? cachedCloudLeaderboard.slice() : getStoredLeaderboard();
     lb.push(newEntry);
-    lb.sort((a, b) => b.score - a.score);
-    const top20 = lb.slice(0, 20);
-    cachedCloudLeaderboard = top20;
-    saveStoredLeaderboard(top20);
+    const merged = pruneLeaderboardEntries(lb);
+    cachedCloudLeaderboard = merged;
+    saveStoredLeaderboard(merged);
+    activeLeaderboardBoard = boardSizeMode;
 
     const inputGroup = document.getElementById('gameover-name-input-group');
     if (inputGroup) {
@@ -2803,8 +2865,8 @@ const GameApp = (() => {
     const scoreValEl = document.getElementById('gameover-score-value');
     if (scoreValEl) scoreValEl.textContent = `${lastCalculatedScore} 分`;
 
-    // 排行榜 Top 20 資格判定
-    const lb = getStoredLeaderboard();
+    // 排行榜 Top 20 資格判定（依當前棋盤獨立計算）
+    const lb = getLeaderboardForBoard(boardSizeMode);
     const minScore = lb.length < 20 ? 0 : lb[lb.length - 1].score;
     const qualifiesTop20 = (playType === 'single' && isPlayerWin && lastCalculatedScore >= minScore);
 
@@ -3049,6 +3111,7 @@ const GameApp = (() => {
     switchRulesTab,
     openLeaderboard,
     closeLeaderboard,
+    switchLeaderboardBoard,
     openStatsModal,
     closeStatsModal,
     submitScoreRecord,

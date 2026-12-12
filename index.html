@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>象棋大對決 🎲 暗棋與連棋 (iPad 優化版)</title>
-  <link rel="stylesheet" href="style.css?v=20261212_dad100x">
+  <link rel="stylesheet" href="style.css?v=20261212_lb_split">
 </head>
 <body>
   <div id="app-container">
@@ -359,7 +359,13 @@
     <div id="modal-leaderboard" class="modal-overlay">
       <div class="modal-content" style="max-width: 640px;">
         <h2 class="modal-title">🏆 象棋英雄排行榜 (Top 20)</h2>
-        <p class="modal-subtitle">擊敗更強對手、創造更高 Combo 與少步數可獲得更高積分！<span id="leaderboard-sync-status" style="display: inline-block; margin-left: 8px; font-size: 0.8rem; color: #81c784;">☁️ 全雲端即時同步</span></p>
+        <p class="modal-subtitle">依棋盤分開計分與排名！<span id="leaderboard-sync-status" style="display: inline-block; margin-left: 8px; font-size: 0.8rem; color: #81c784;">☁️ 全雲端即時同步</span></p>
+
+        <div class="leaderboard-board-tabs" role="tablist" aria-label="排行榜棋盤切換">
+          <button id="btn-lb-board-small_4x8" class="lb-board-tab active" onclick="GameApp.switchLeaderboardBoard('small_4x8')">🟫 4×8 經典</button>
+          <button id="btn-lb-board-space_6x8" class="lb-board-tab" onclick="GameApp.switchLeaderboardBoard('space_6x8')">🟩 6×8 留空</button>
+          <button id="btn-lb-board-large_8x8" class="lb-board-tab" onclick="GameApp.switchLeaderboardBoard('large_8x8')">🟥 8×8 雙副</button>
+        </div>
 
         <div class="leaderboard-table-wrapper">
           <table class="leaderboard-table">
@@ -564,7 +570,7 @@
 
   </div>
 
-  <script src="ai-dad.js?v=20261212_dad100x"></script>
-  <script src="game.js?v=20261212_dad100x"></script>
+  <script src="ai-dad.js?v=20261212_lb_split"></script>
+  <script src="game.js?v=20261212_lb_split"></script>
 </body>
 </html>

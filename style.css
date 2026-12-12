@@ -868,6 +868,34 @@ h1.game-title {
   box-shadow: 0 4px 12px rgba(255, 179, 0, 0.45);
 }
 
+.leaderboard-board-tabs {
+  display: flex;
+  gap: 6px;
+  justify-content: center;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.lb-board-tab {
+  flex: 1 1 110px;
+  background: rgba(62, 39, 35, 0.85);
+  color: #d7ccc8;
+  border: 1px solid #8d6e63;
+  border-radius: 10px;
+  padding: 6px 10px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.lb-board-tab.active {
+  background: linear-gradient(135deg, #ffd54f, #ff9800);
+  color: #261206;
+  border-color: #fff3e0;
+  box-shadow: 0 2px 8px rgba(255, 152, 0, 0.4);
+}
+
 /* 棋格 */
 .board-cell {
   position: relative;
