@@ -5,6 +5,7 @@
  * 2. 🎯 傳統暗棋（經典一步棋版・一回合一步、吃子即換手、炮跳吃明棋）
  * 3. 🤖 單人對戰 4 位個性化 AI (Eric, Ana, Davis, Michelle) + 👥 雙人面對面對局
  * 4. 8 Voice 雙語音揭曉 (先媽媽鼓勵 -> 後爸爸複盤引導)
+ * 5. 🏛️ 中國象棋・楚河漢界（獨立模組 xiangqi.js，由 chooseRuleMode('xiangqi') 進入）
  */
 
 const GameApp = (() => {
@@ -153,6 +154,7 @@ const GameApp = (() => {
   let currentMatchMoves = 0;
   let currentMatchMaxCombo = 0;
   let lastCalculatedScore = 0;
+  let gameSessionId = 0; // 每開新局／離開棋盤遞增，讓舊局延遲回呼失效
 
   // --- Web Audio 零延遲合成音效 ---
   function initAudioContext() {
@@ -297,6 +299,8 @@ const GameApp = (() => {
   }
 
   function showHome() {
+    gameSessionId++;
+    if (typeof XiangqiGame !== 'undefined') XiangqiGame.stop();
     closeModals();
     showScreen('screen-home');
   }
@@ -305,6 +309,10 @@ const GameApp = (() => {
     const indicator = document.getElementById('opponents-rule-indicator');
     const cfg = BOARD_CONFIGS[boardSizeMode] || BOARD_CONFIGS.small_4x8;
     if (indicator) {
+      if (ruleMode === 'xiangqi') {
+        indicator.textContent = '當前玩法：🏛️ 中國象棋・楚河漢界 ｜ 9×10 全盤明棋';
+        return;
+      }
       const ruleText = (ruleMode === 'lianqi') ? '🔥 連棋大挑戰 (連吃版)' : '🎯 傳統經典暗棋 (一步棋版)';
       indicator.textContent = `當前玩法：${ruleText} ｜ ${cfg.shortLabel}`;
     }
@@ -331,10 +339,23 @@ const GameApp = (() => {
     playSynthSfx('move');
     updateOpponentsIndicator();
     setBoardSize(boardSizeMode);
+
+    // 中國象棋固定 9×10 棋盤：隱藏暗棋盤面切換列，並更新雙人說明文字
+    const isXq = mode === 'xiangqi';
+    const sizeToggle = document.querySelector('.board-size-toggle');
+    if (sizeToggle) sizeToggle.style.display = isXq ? 'none' : '';
+    const dualDesc = document.querySelector('#panel-dual-start .dual-start-desc');
+    if (dualDesc) {
+      dualDesc.innerHTML = isXq
+        ? '兩位玩家在同一台裝置上輪流走棋，<br>🔴 紅方先手、⚫ 黑方後手，將死對方即獲勝！'
+        : '兩位玩家在同一台 iPad 上輪流翻棋與吃子，<br>第一位翻開的棋子決定陣營！';
+    }
     showOpponents();
   }
 
   function showOpponents() {
+    gameSessionId++;
+    if (typeof XiangqiGame !== 'undefined') XiangqiGame.stop();
     closeModals();
     renderStatsUI();
     showScreen('screen-opponents');
@@ -368,6 +389,12 @@ const GameApp = (() => {
     opponentKey = key;
     initAudioContext();
     playAudioFile(AUDIO_FILES.ready_aria);
+    if (ruleMode === 'xiangqi' && typeof XiangqiGame !== 'undefined') {
+      gameSessionId++;
+      closeModals();
+      XiangqiGame.start({ playType: 'single', opponentKey: key });
+      return;
+    }
     startNewGame();
   }
 
@@ -375,15 +402,21 @@ const GameApp = (() => {
     playType = 'dual';
     initAudioContext();
     playAudioFile(AUDIO_FILES.intro_jenny);
+    if (ruleMode === 'xiangqi' && typeof XiangqiGame !== 'undefined') {
+      gameSessionId++;
+      closeModals();
+      XiangqiGame.start({ playType: 'dual' });
+      return;
+    }
     startNewGame();
   }
 
-  const RULE_TABS = ['lianqi_zh', 'lianqi_en', 'lianqi_zy', 'banqi_zh', 'banqi_en', 'banqi_zy'];
+  const RULE_TABS = ['lianqi_zh', 'lianqi_en', 'lianqi_zy', 'banqi_zh', 'banqi_en', 'banqi_zy', 'xiangqi_zh', 'xiangqi_en', 'xiangqi_zy'];
 
   function openRules() {
     initAudioContext();
     document.getElementById('modal-rules').classList.add('active');
-    const initialTab = ruleMode === 'banqi' ? 'banqi_zh' : 'lianqi_zh';
+    const initialTab = ruleMode === 'banqi' ? 'banqi_zh' : (ruleMode === 'xiangqi' ? 'xiangqi_zh' : 'lianqi_zh');
     switchRulesTab(initialTab);
   }
 
@@ -410,7 +443,9 @@ const GameApp = (() => {
     });
 
     const rankBox = document.getElementById('rules-rank-box');
-    if (rankBox) {
+    // 中國象棋無階級大小之分，隱藏暗棋大小順序盒
+    if (rankBox) rankBox.style.display = tab.startsWith('xiangqi') ? 'none' : '';
+    if (rankBox && !tab.startsWith('xiangqi')) {
       if (tab.endsWith('_en')) {
         rankBox.innerHTML = `
           <strong>👑 Piece Rank Hierarchy (Highest to Lowest):</strong><br>
@@ -458,6 +493,8 @@ const GameApp = (() => {
     if (btn) btn.innerHTML = `<span>${icon}</span> ${txt}`;
     const inGameBtn = document.getElementById('btn-ingame-sound');
     if (inGameBtn) inGameBtn.textContent = icon;
+    const xqSoundBtn = document.getElementById('xq-btn-sound');
+    if (xqSoundBtn) xqSoundBtn.textContent = icon;
     if (soundEnabled) {
       initAudioContext();
       playSynthSfx('combo');
@@ -470,6 +507,7 @@ const GameApp = (() => {
   }
 
   function startNewGame() {
+    gameSessionId++;
     applyBoardConfig();
     closeModals();
     isGameOver = false;
@@ -482,6 +520,7 @@ const GameApp = (() => {
     comboActive = false;
     comboPos = null;
     comboCount = 0;
+    showComboBanner(false);
     consecutiveNoCapture = 0;
     deadPieces = { red: [], black: [] };
     dadComboPlan = [];
@@ -833,7 +872,9 @@ const GameApp = (() => {
 
       updateStatusTip(`✨ 衝暗棋揭曉！翻出了【${targetPiece.color === 'red' ? '紅' : '黑'}・${targetPiece.name}】！`);
 
+      const blindSid = gameSessionId;
       setTimeout(() => {
+        if (blindSid !== gameSessionId) return; // 舊局回呼失效
         toCell.revealing = false;
 
         // 檢查是否為敵方棋子且可吃
@@ -884,7 +925,9 @@ const GameApp = (() => {
 
       updateStatusTip(`💥 炮翻山跳向暗棋！翻出了【${targetPiece.color === 'red' ? '紅' : '黑'}・${targetPiece.name}】！`);
 
+      const cannonSid = gameSessionId;
       setTimeout(() => {
+        if (cannonSid !== gameSessionId) return; // 舊局回呼失效
         toCell.revealing = false;
 
         if (targetPiece.color !== attacker.color) {
@@ -958,7 +1001,8 @@ const GameApp = (() => {
       renderBoard();
 
       if (playType === 'single' && currentTurn === 'opponent') {
-        setTimeout(() => executeAiComboMove(), 750);
+        const comboSid = gameSessionId;
+        setTimeout(() => { if (comboSid === gameSessionId && !isGameOver) executeAiComboMove(); }, 750);
       } else {
         const currPiece = board[newR][newC].piece;
         const pName = currPiece ? currPiece.name : '棋子';
@@ -970,10 +1014,11 @@ const GameApp = (() => {
   }
 
   function finishCombo() {
-    if (isActionLocked) return;
+    if (isActionLocked || !comboActive) return;
     comboActive = false;
     comboPos = null;
     comboCount = 0;
+    showComboBanner(false);
     selectedPos = null;
     validTargets = [];
     showComboBanner(false);
@@ -1031,7 +1076,8 @@ const GameApp = (() => {
     // 單人模式電腦回合
     if (playType === 'single' && currentTurn === 'opponent') {
       updateStatusTip(`🤔 ${OPPONENT_PROFILES[opponentKey].name} 正在思考中...`);
-      setTimeout(() => executeAiTurn(), 650);
+      const aiSid = gameSessionId;
+      setTimeout(() => { if (aiSid === gameSessionId && !isGameOver) executeAiTurn(); }, 650);
     }
   }
 
@@ -2345,13 +2391,16 @@ const GameApp = (() => {
       }
     }
 
+    // 雙人模式統一以 p1/p2 表示勝方，與困斃判定一致
+    const p1Side = (playType === 'single') ? 'player' : 'p1';
+    const p2Side = (playType === 'single') ? 'opponent' : 'p2';
     if (redCount === 0) {
-      const winner = (playerColor === 'black') ? 'player' : 'opponent';
+      const winner = (playerColor === 'black') ? p1Side : p2Side;
       triggerGameOver(winner, '🔴 紅方棋子已被全數吃光！');
       return true;
     }
     if (blackCount === 0) {
-      const winner = (playerColor === 'red') ? 'player' : 'opponent';
+      const winner = (playerColor === 'red') ? p1Side : p2Side;
       triggerGameOver(winner, '⚫ 黑方棋子已被全數吃光！');
       return true;
     }
@@ -2804,6 +2853,7 @@ const GameApp = (() => {
   }
 
   function submitScoreRecord() {
+    if (playType !== 'single') return; // 雙人對戰不登錄排行榜
     const input = document.getElementById('input-player-name');
     if (!input) return;
     const savedName = localStorage.getItem(LAST_PLAYER_NAME_KEY) || '';
@@ -2887,6 +2937,7 @@ const GameApp = (() => {
           `;
         }
       } else {
+        lbSection.style.display = (playType === 'dual') ? 'none' : 'block';
         if (rankTag) rankTag.style.display = 'none';
         if (nameInputGroup) nameInputGroup.innerHTML = '';
       }
@@ -2899,6 +2950,21 @@ const GameApp = (() => {
       const op = stats.opponents[opponentKey] || { games: 0, wins: 0, losses: 0 };
       const r = op.games > 0 ? Math.round((op.wins / op.games) * 100) : 0;
       matchStatEl.textContent = `對【${OPPONENT_PROFILES[opponentKey].name}】戰績：${op.games} 戰 ${op.wins} 勝 ${op.losses} 敗（勝率 ${r}%）`;
+    } else if (matchStatEl) {
+      matchStatEl.textContent = '👥 雙人對戰不列入電腦戰績與排行榜';
+    }
+
+    // 雙人模式：直接標示哪一位玩家獲勝（不使用單人勝負文案）
+    if (playType === 'dual' && !isDraw) {
+      const winColor = (winnerSide === 'p1') ? playerColor : opponentColor;
+      const colorText = winColor === 'black' ? '⚫ 黑方' : '🔴 紅方';
+      playSynthSfx('win');
+      if (iconEl) iconEl.textContent = '🏆';
+      if (titleEl) titleEl.textContent = `🎉 ${winnerSide === 'p1' ? 'Player 1' : 'Player 2'}（${colorText}）獲勝！`;
+      if (descEl) descEl.textContent = `${reasonDesc} 精彩的面對面對決！`;
+      if (statusBox) statusBox.textContent = '雙人對戰結算完畢';
+      if (modal) modal.classList.add('active');
+      return;
     }
 
     if (isDraw) {
@@ -3098,7 +3164,38 @@ const GameApp = (() => {
   // 背景預先載入最新雲端排行榜
   fetchCloudLeaderboard();
 
+  // --- 📜 遊戲發展與更新沿革彈窗 ---
+  function openHistory() {
+    initAudioContext();
+    const modal = document.getElementById('modal-history');
+    if (modal) modal.classList.add('active');
+    playSynthSfx('move');
+  }
+
+  function closeHistory() {
+    const modal = document.getElementById('modal-history');
+    if (modal) modal.classList.remove('active');
+  }
+
+  // --- 供中國象棋模組 (xiangqi.js) 共用之語音結算 ---
+  function playResultVoice(isWin) {
+    const useChildVoice = Math.random() < 0.35;
+    const seq = isWin
+      ? (useChildVoice
+        ? [{ label: '👧 Girl(Anna)', file: AUDIO_FILES.ana_win }, { label: '👦 Boy(Kevin)', file: AUDIO_FILES.eric_win }]
+        : [{ label: '👩 Mother(Mom)', file: AUDIO_FILES.michelle_win }, { label: '👨 Father(Dad)', file: AUDIO_FILES.davis_win }])
+      : (useChildVoice
+        ? [{ label: '👦 Boy(Kevin)', file: AUDIO_FILES.eric_lose }, { label: '👧 Girl(Anna)', file: AUDIO_FILES.ana_lose }]
+        : [{ label: '👩 Mother(Mom)', file: AUDIO_FILES.michelle_lose }, { label: '👨 Father(Dad)', file: AUDIO_FILES.davis_lose }]);
+    playVoiceSequence(seq, null);
+  }
+
   return {
+    showScreen,
+    playSfx: playSynthSfx,
+    playResultVoice,
+    openHistory,
+    closeHistory,
     showHome,
     showOpponents,
     chooseRuleMode,
