@@ -32,6 +32,7 @@ const OthelloApp = (() => {
   let aiThinking = false;
   let lastMove = -1;
   let sessionId = 0;
+  let aiTimer = null;
   let callbacks = { onExit: null, onSfx: null };
 
   const idx = (r, c) => r * SIZE + c;
@@ -158,6 +159,7 @@ const OthelloApp = (() => {
 
   function start(opts = {}) {
     sessionId++;
+    if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; }
     playType = opts.playType || 'single';
     opponentKey = opts.opponentKey || 'eric';
     if (opts.onExit) callbacks.onExit = opts.onExit;
@@ -225,7 +227,8 @@ const OthelloApp = (() => {
       const sid = sessionId;
       const prof = PROFILES[opponentKey] || PROFILES.eric;
       setStatus(passMsg ? `${passMsg} 🤔 ${prof.name} 正在思考中...` : `🤔 ${prof.name} 正在思考中...`);
-      setTimeout(() => {
+      aiTimer = setTimeout(() => {
+        aiTimer = null;
         if (sid !== sessionId || isOver) return;
         const m = chooseAiMove(board.slice(), WHITE, prof.level);
         aiThinking = false;
@@ -259,6 +262,7 @@ const OthelloApp = (() => {
 
   function exit() {
     sessionId++;
+    if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; }
     aiThinking = false;
     if (callbacks.onExit) callbacks.onExit();
   }

@@ -1020,7 +1020,7 @@ const DadEngine = (() => {
 
   function computeHash(snapshot) {
     const st = buildStateFromSnapshot(snapshot);
-    return (st.hash ^ st.topo.zTurn) >>> 0;
+    return (st.hash ^ st.topo.zTurn) | 0;
   }
 
   return {

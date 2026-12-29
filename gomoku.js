@@ -22,6 +22,7 @@ const GomokuApp = (() => {
   let aiThinking = false;
   let winLine = [];
   let sessionId = 0;
+  let aiTimer = null;
   let callbacks = { onExit: null, onSfx: null };
 
   const idx = (r, c) => r * SIZE + c;
@@ -205,6 +206,7 @@ const GomokuApp = (() => {
 
   function start(opts = {}) {
     sessionId++;
+    if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; }
     playType = opts.playType || 'single';
     opponentKey = opts.opponentKey || 'eric';
     if (opts.onExit) callbacks.onExit = opts.onExit;
@@ -264,7 +266,8 @@ const GomokuApp = (() => {
       const sid = sessionId;
       const prof = PROFILES[opponentKey] || PROFILES.eric;
       setStatus(`🤔 ${prof.name} 正在思考中...`);
-      setTimeout(() => {
+      aiTimer = setTimeout(() => {
+        aiTimer = null;
         if (sid !== sessionId || isOver) return;
         const [ar, ac] = chooseAiMove(board.slice(), WHITE, prof.level);
         aiThinking = false;
@@ -296,6 +299,7 @@ const GomokuApp = (() => {
 
   function exit() {
     sessionId++;
+    if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; }
     aiThinking = false;
     if (callbacks.onExit) callbacks.onExit();
   }
