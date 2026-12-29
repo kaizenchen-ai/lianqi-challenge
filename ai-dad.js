@@ -764,8 +764,8 @@ const DadEngine = (() => {
   function negamax(state, alpha, beta, sideSign, depth, ply, ctx) {
     if (ctx.aborted || checkTime(ctx)) return 0;
 
-    // 置換表查詢
-    const ttKey = `${state.hash}:${sideSign}`;
+    // 置換表查詢（整數 key 取代字串配置，降低 GC 開銷）
+    const ttKey = (state.hash * 2) + (sideSign > 0 ? 1 : 0);
     const ttEntry = ctx.tt.get(ttKey);
     if (ttEntry && ttEntry.depth >= depth) {
       if (ttEntry.flag === 0) return ttEntry.score;
@@ -1018,10 +1018,15 @@ const DadEngine = (() => {
     return formatted;
   }
 
+  function computeHash(snapshot) {
+    return buildStateFromSnapshot(snapshot).hash;
+  }
+
   return {
     chooseTurn,
     chooseComboContinuation,
-    canCaptureCode
+    canCaptureCode,
+    computeHash
   };
 })();
 

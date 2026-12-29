@@ -834,6 +834,120 @@ h1.game-title {
   border-radius: 8px;
 }
 
+.board-container.dual-mode .piece.dual-facing-opponent {
+  transform: rotate(180deg);
+}
+
+/* 五子棋與黑白棋共用版面與樣式 */
+.mode-badge-tag.gomoku {
+  background: rgba(121, 85, 72, 0.35);
+  color: #ffe0b2;
+  border: 1px solid #bcaaa4;
+}
+
+.mode-badge-tag.othello {
+  background: rgba(46, 125, 50, 0.35);
+  color: #c8e6c9;
+  border: 1px solid #66bb6a;
+}
+
+.mini-game-topbar {
+  width: 100%;
+  max-width: 680px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  margin-bottom: 10px;
+  background: rgba(46, 26, 18, 0.9);
+  border: 2px solid #8d6e63;
+  border-radius: 16px;
+}
+
+.mini-game-title {
+  color: #ffe082;
+  font-weight: 800;
+  font-size: clamp(0.9rem, 3.2vw, 1.15rem);
+  text-align: center;
+  flex: 1;
+}
+
+.mini-game-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.mini-board-wrap {
+  width: 100%;
+  max-width: 580px;
+  margin: 0 auto 12px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.gm-svg {
+  width: 100%;
+  max-height: calc(100vh - 190px);
+  height: auto;
+  display: block;
+  touch-action: manipulation;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
+  border-radius: 12px;
+}
+
+.ot-board {
+  width: min(94vw, calc(100vh - 200px), 520px);
+  aspect-ratio: 1 / 1;
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  grid-template-rows: repeat(8, 1fr);
+  background: #1b5e20;
+  border: 8px solid #3e2723;
+  border-radius: 14px;
+  gap: 2px;
+  padding: 4px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.6);
+}
+
+.ot-cell {
+  background: #2e7d32;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  cursor: pointer;
+}
+
+.ot-cell.last {
+  box-shadow: inset 0 0 0 3px #ffd54f;
+}
+
+.ot-disc {
+  width: 82%;
+  height: 82%;
+  border-radius: 50%;
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.45);
+}
+
+.ot-disc.black {
+  background: radial-gradient(circle at 32% 30%, #555, #141414 70%);
+}
+
+.ot-disc.white {
+  background: radial-gradient(circle at 32% 30%, #ffffff, #d7d7d7 75%);
+}
+
+.ot-hint {
+  width: 28%;
+  height: 28%;
+  border-radius: 50%;
+  background: rgba(255, 235, 59, 0.72);
+  box-shadow: 0 0 6px rgba(255, 235, 59, 0.8);
+}
+
 .board-container[data-board="large_8x8"] .piece {
   font-size: clamp(0.85rem, 3.3vw, 1.5rem);
 }

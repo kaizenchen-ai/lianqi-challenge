@@ -283,20 +283,28 @@ const XiangqiGame = (() => {
 
   function quiesce(b, alpha, beta, color, qd) {
     tick();
-    const stand = evaluate(b, color);
-    if (stand >= beta) return stand;
-    if (stand > alpha) alpha = stand;
-    if (qd >= 6) return stand;
-    const caps = orderMoves(genPseudo(b, color, true), b);
+    const checked = inCheck(b, color);
+    if (!checked) {
+      const stand = evaluate(b, color);
+      if (stand >= beta) return stand;
+      if (stand > alpha) alpha = stand;
+      if (qd >= 6) return stand;
+    } else if (qd >= 6) {
+      return evaluate(b, color);
+    }
+    const candidates = orderMoves(genPseudo(b, color, !checked), b);
     const ks = findKing(b, color);
-    for (const m of caps) {
+    let legal = 0;
+    for (const m of candidates) {
       makeMove(b, m);
       if (inCheck(b, color, m.from === ks ? m.to : ks)) { unmakeMove(b, m); continue; }
+      legal++;
       const score = -quiesce(b, -beta, -alpha, other(color), qd + 1);
       unmakeMove(b, m);
       if (score >= beta) return score;
       if (score > alpha) alpha = score;
     }
+    if (checked && legal === 0) return -MATE + qd;
     return alpha;
   }
 
@@ -383,11 +391,11 @@ const XiangqiGame = (() => {
       }
     }
 
-    // Dad：Iterative Deepening Alpha-Beta（3～4 ply）+ Quiescence + PST + 220ms 硬時限
+    // Dad：Iterative Deepening Alpha-Beta（最高 6 ply）+ Quiescence + PST + 220ms 硬時限
     deadline = now() + DAD_TIME_MS;
     let rootMoves = orderMoves(moves, b);
     let bestMove = rootMoves[0];
-    for (let depth = 1; depth <= 4; depth++) {
+    for (let depth = 1; depth <= 6; depth++) {
       try {
         const res = searchRoot(b, color, depth, true, rootMoves, 0);
         if (res.move) bestMove = res.move;
@@ -517,9 +525,16 @@ const XiangqiGame = (() => {
     }
   }
 
+  function positionKey(b, sideToMove) {
+    let s = sideToMove + ':';
+    for (let i = 0; i < 90; i++) s += b[i] || '.';
+    return s;
+  }
+
   function applyMove(m) {
     const mover = board[m.from][0];
-    history.push({ m, noCap: noCapture, lastMove });
+    const prevKey = positionKey(board, mover);
+    history.push({ m, noCap: noCapture, lastMove, posKey: prevKey, checkedByMover: false });
     makeMove(board, m);
     noCapture = m.cap ? 0 : noCapture + 1;
     lastMove = { from: m.from, to: m.to };
@@ -532,6 +547,7 @@ const XiangqiGame = (() => {
 
     const replies = legalMoves(board, turn);
     const checked = inCheck(board, turn);
+    history[history.length - 1].checkedByMover = checked;
     render();
 
     if (replies.length === 0) {
@@ -542,6 +558,39 @@ const XiangqiGame = (() => {
       endGame(mover, reason);
       return;
     }
+
+    // 第 3 次重複局面判定（連續將軍判長將方負，否則判重複和棋）
+    const curKey = positionKey(board, turn);
+    let repCount = 1;
+    let firstRepIdx = -1;
+    for (let i = 0; i < history.length; i++) {
+      if (history[i].posKey === curKey) {
+        repCount++;
+        if (firstRepIdx === -1) firstRepIdx = i;
+      }
+    }
+    if (repCount >= 3) {
+      let perpetualMover = checked;
+      if (perpetualMover && firstRepIdx >= 0) {
+        for (let i = firstRepIdx; i < history.length; i++) {
+          if (history[i].m && board && (i % 2 === (history.length - 1) % 2) && !history[i].checkedByMover) {
+            perpetualMover = false;
+            break;
+          }
+        }
+      }
+      if (perpetualMover) {
+        const msg = `⚠️ ${sideLabel(mover)}連續將軍造成 3 次重複局面，判長將負！`;
+        setStatus(msg);
+        endGame(turn, msg);
+        return;
+      }
+      const msg = '🤝 同一局面重複出現 3 次，依規則判定和棋！';
+      setStatus(msg);
+      endGame('draw', msg);
+      return;
+    }
+
     if (noCapture >= DRAW_PLIES) {
       setStatus('🤝 雙方連續 60 回合沒有吃子，依規則判定和棋。');
       endGame('draw', '雙方連續 60 回合沒有吃子，依規則判定和棋。');

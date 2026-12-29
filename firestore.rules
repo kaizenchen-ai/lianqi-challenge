@@ -1,4 +1,22 @@
 rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Collection: leaderboard
+// Document ID: auto-generated (Firestore REST POST)
+// Fields:
+//   - name: string (required, 1..20 chars, no <>&"') - player display name
+//   - score: int or float (required, 0..100000) - match score
+//   - opponent: string (required, 1..30 chars, no <>&"') - opponent label
+//   - mode: string (required, 1..30 chars, no <>&"') - game mode label
+//   - board: string (optional for legacy records, enum: small_4x8 | space_6x8 | large_8x8)
+//   - createdAt: timestamp (<= request.time + 5m) or string (optional, <= 50 chars, no <>&"')
+//   - date: string (optional, <= 30 chars, no <>&"') - display date string (e.g. 'YYYY-MM-DD')
+//
+// ===============================================================
+
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -16,32 +34,41 @@ service cloud.firestore {
       return data.keys().hasAll(requiredFields);
     }
 
+    // Reject HTML/script metacharacters (<, >, &, ", ') to prevent stored XSS
+    function hasNoHtmlChars(value) {
+      return value is string && value.matches("^[^<>&\"']*$");
+    }
+
+    // Validate a non-empty bounded string free of HTML/script metacharacters
+    function isSafeNonEmptyString(value, minLen, maxLen) {
+      return value is string
+        && value.size() >= minLen
+        && value.size() <= maxLen
+        && value.matches("^[^<>&\"']+$");
+    }
+
     // Validate a leaderboard score submission
     function isValidLeaderboardEntry(data) {
       return hasAll(data, ['name', 'score', 'opponent', 'mode'])
         && hasOnly(data, ['name', 'score', 'opponent', 'mode', 'board', 'createdAt', 'date'])
-        // Player name: string between 1 and 20 characters
-        && data.name is string
-        && data.name.size() >= 1
-        && data.name.size() <= 20
+        // Player name: string between 1 and 20 characters, rejecting <>&"'
+        && isSafeNonEmptyString(data.name, 1, 20)
         // Score: integer or float between 0 and 100,000
         && (data.score is int || data.score is float)
         && data.score >= 0
         && data.score <= 100000
-        // Opponent name: string between 1 and 30 characters
-        && data.opponent is string
-        && data.opponent.size() >= 1
-        && data.opponent.size() <= 30
-        // Game mode: string between 1 and 30 characters
-        && data.mode is string
-        && data.mode.size() >= 1
-        && data.mode.size() <= 30
-        // Optional board: string in allowed board variants
+        // Opponent name: string between 1 and 30 characters, rejecting <>&"'
+        && isSafeNonEmptyString(data.opponent, 1, 30)
+        // Game mode: string between 1 and 30 characters, rejecting <>&"'
+        && isSafeNonEmptyString(data.mode, 1, 30)
+        // Optional board (preserves legacy records without board): allowed board variants
         && (!('board' in data) || (data.board is string && data.board in ['small_4x8', 'space_6x8', 'large_8x8']))
-        // Optional createdAt: timestamp (with 5-minute clock drift allowance) or string
-        && (!('createdAt' in data) || (data.createdAt is timestamp && data.createdAt <= request.time + duration.value(5, 'm')) || (data.createdAt is string && data.createdAt.size() <= 50))
-        // Optional date: string (e.g. 'YYYY-MM-DD')
-        && (!('date' in data) || (data.date is string && data.date.size() <= 30));
+        // Optional createdAt: timestamp (with 5-minute clock drift allowance) or safe string
+        && (!('createdAt' in data)
+            || (data.createdAt is timestamp && data.createdAt <= request.time + duration.value(5, 'm'))
+            || (data.createdAt is string && data.createdAt.size() <= 50 && hasNoHtmlChars(data.createdAt)))
+        // Optional date: string (e.g. 'YYYY-MM-DD'), rejecting <>&"'
+        && (!('date' in data) || (data.date is string && data.date.size() <= 30 && hasNoHtmlChars(data.date)));
     }
 
     // =========================================================================

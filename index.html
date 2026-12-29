@@ -5,16 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <title>象棋大對決 🎲 連棋・暗棋・中國象棋 (iPad 優化版)</title>
-  <link rel="stylesheet" href="style.css?v=20261215_xiangqi">
+  <title>棋樂無窮｜KaiGames Park — 連棋・暗棋・象棋・五子棋・黑白棋</title>
+  <link rel="stylesheet" href="style.css?v=20261229_kaigames">
 </head>
 <body>
   <div id="app-container">
 
     <!-- 畫面 1：首頁・選擇玩法 (連棋 vs 暗棋) -->
     <section id="screen-home" class="view-screen active">
-      <h1 class="game-title">🎲 象棋大對決 🎲</h1>
-      <p class="sub-title">請選擇今天想玩的遊戲玩法：</p>
+      <h1 class="game-title">🎲 棋樂無窮｜KaiGames Park 🎲</h1>
+      <p class="sub-title">5 大經典益智棋類，手機／平板免安裝直玩！請選擇玩法：</p>
       
       <div class="mode-select-grid">
         <!-- 玩法 1：連棋模式 -->
@@ -54,6 +54,32 @@
             • 將死對方的帥／將就獲勝！
           </div>
           <button class="btn-secondary mode-enter-btn">開始下象棋 ➔</button>
+        </div>
+
+        <!-- 玩法 4：五子棋 -->
+        <div class="mode-card gomoku-card" onclick="GameApp.chooseRuleMode('gomoku')">
+          <div class="mode-icon">⚫⚪</div>
+          <div class="mode-title">五子棋</div>
+          <div class="mode-badge-tag gomoku">15×15・五子連線</div>
+          <div class="mode-desc">
+            • 規則 10 秒就懂，<strong>親子最愛</strong>！<br>
+            • 先把 5 顆同色棋連成一線就贏！<br>
+            • 支援 4 級 AI、雙人對戰與悔棋。
+          </div>
+          <button class="btn-secondary mode-enter-btn">開始下五子棋 ➔</button>
+        </div>
+
+        <!-- 玩法 5：黑白棋 -->
+        <div class="mode-card othello-card" onclick="GameApp.chooseRuleMode('othello')">
+          <div class="mode-icon">🟢⚫</div>
+          <div class="mode-title">黑白棋</div>
+          <div class="mode-badge-tag othello">8×8・夾子翻轉</div>
+          <div class="mode-desc">
+            • 夾住對手棋子即可<strong>整排翻轉</strong>！<br>
+            • 搶佔四個角落最關鍵，逆轉感滿分！<br>
+            • 支援 4 級 AI、雙人對戰與悔棋。
+          </div>
+          <button class="btn-secondary mode-enter-btn">開始玩黑白棋 ➔</button>
         </div>
       </div>
 
@@ -749,6 +775,11 @@
             <div class="history-title">🏛️ 中國象棋・楚河漢界重磅登場</div>
             <div class="history-desc">完整 9×10 標準棋盤與正式規則：馬走日、象走田、炮隔山、王不見王、必須應將。單人可挑戰四位 AI，三種玩法也都能雙人面對面對弈，並支援悔棋，邊下邊學。</div>
           </li>
+          <li class="history-item highlight">
+            <div class="history-date">2026.12.29</div>
+            <div class="history-title">🚀 升級「棋樂無窮｜KaiGames Park」：五子棋＆黑白棋登場</div>
+            <div class="history-desc">正式更名啟用專屬網址 kaigames.web.app！新增 15×15 五子棋與 8×8 黑白棋（皆支援 4 級 AI、雙人面對面與悔棋），並強化象棋重複局面判和／長將判負、暗棋雙人對面翻字與雲端安全防護。</div>
+          </li>
         </ol>
         <div class="modal-actions" style="margin-top: 16px;">
           <button class="btn-primary" onclick="GameApp.closeHistory()"><span>✅</span> 關閉沿革</button>
@@ -756,10 +787,46 @@
       </div>
     </div>
 
+    <!-- 畫面 5：五子棋 (15×15) -->
+    <section id="screen-gomoku" class="view-screen">
+      <div class="mini-game-topbar">
+        <button class="btn-icon" onclick="GomokuApp.exit()">🏠</button>
+        <div class="mini-game-title" id="gm-turn-label">⚫ 玩家 vs ⚪ Kevin</div>
+        <div class="mini-game-actions">
+          <button class="btn-icon" id="gm-btn-undo" onclick="GomokuApp.undo()" title="悔棋">↩️</button>
+          <button class="btn-icon" onclick="GomokuApp.restart()" title="重新開始">🔄</button>
+          <button class="btn-icon" id="gm-btn-sound" onclick="GameApp.toggleSound()" title="音效">🔊</button>
+          <button class="btn-icon" onclick="GameApp.openHistory()" title="沿革">📜</button>
+        </div>
+      </div>
+      <div class="mini-board-wrap" id="gm-board-wrap"></div>
+      <div id="gm-status-tip" class="status-tip-bar">⚫ 黑方先手！請點擊棋盤交叉點落子！</div>
+    </section>
+
+    <!-- 畫面 6：黑白棋 (8×8) -->
+    <section id="screen-othello" class="view-screen">
+      <div class="mini-game-topbar">
+        <button class="btn-icon" onclick="OthelloApp.exit()">🏠</button>
+        <div class="mini-game-title" id="ot-score-label">⚫ 2 ： ⚪ 2</div>
+        <div class="mini-game-actions">
+          <button class="btn-icon" id="ot-btn-undo" onclick="OthelloApp.undo()" title="悔棋">↩️</button>
+          <button class="btn-icon" onclick="OthelloApp.restart()" title="重新開始">🔄</button>
+          <button class="btn-icon" id="ot-btn-sound" onclick="GameApp.toggleSound()" title="音效">🔊</button>
+          <button class="btn-icon" onclick="GameApp.openHistory()" title="沿革">📜</button>
+        </div>
+      </div>
+      <div class="mini-board-wrap">
+        <div class="ot-board" id="ot-board"></div>
+      </div>
+      <div id="ot-status-tip" class="status-tip-bar">⚫ 黑方先手！點擊提示格翻轉白棋！</div>
+    </section>
+
   </div>
 
-  <script src="ai-dad.js?v=20261215_xiangqi"></script>
-  <script src="game.js?v=20261215_xiangqi"></script>
-  <script src="xiangqi.js?v=20261215_xiangqi"></script>
+  <script src="ai-dad.js?v=20261229_kaigames"></script>
+  <script src="xiangqi.js?v=20261229_kaigames"></script>
+  <script src="gomoku.js?v=20261229_kaigames"></script>
+  <script src="othello.js?v=20261229_kaigames"></script>
+  <script src="game.js?v=20261229_kaigames"></script>
 </body>
 </html>

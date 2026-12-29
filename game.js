@@ -313,6 +313,14 @@ const GameApp = (() => {
         indicator.textContent = '當前玩法：🏛️ 中國象棋・楚河漢界 ｜ 9×10 全盤明棋';
         return;
       }
+      if (ruleMode === 'gomoku') {
+        indicator.textContent = '當前玩法：⚫⚪ 五子棋 ｜ 15×15 五子連線';
+        return;
+      }
+      if (ruleMode === 'othello') {
+        indicator.textContent = '當前玩法：🟢⚫ 黑白棋 ｜ 8×8 夾子翻轉';
+        return;
+      }
       const ruleText = (ruleMode === 'lianqi') ? '🔥 連棋大挑戰 (連吃版)' : '🎯 傳統經典暗棋 (一步棋版)';
       indicator.textContent = `當前玩法：${ruleText} ｜ ${cfg.shortLabel}`;
     }
@@ -340,15 +348,21 @@ const GameApp = (() => {
     updateOpponentsIndicator();
     setBoardSize(boardSizeMode);
 
-    // 中國象棋固定 9×10 棋盤：隱藏暗棋盤面切換列，並更新雙人說明文字
-    const isXq = mode === 'xiangqi';
+    // 非暗棋模式：隱藏 4x8/6x8/8x8 盤面切換列，並更新雙人說明文字
+    const isDarkChess = (mode === 'lianqi' || mode === 'banqi');
     const sizeToggle = document.querySelector('.board-size-toggle');
-    if (sizeToggle) sizeToggle.style.display = isXq ? 'none' : '';
+    if (sizeToggle) sizeToggle.style.display = isDarkChess ? '' : 'none';
     const dualDesc = document.querySelector('#panel-dual-start .dual-start-desc');
     if (dualDesc) {
-      dualDesc.innerHTML = isXq
-        ? '兩位玩家在同一台裝置上輪流走棋，<br>🔴 紅方先手、⚫ 黑方後手，將死對方即獲勝！'
-        : '兩位玩家在同一台 iPad 上輪流翻棋與吃子，<br>第一位翻開的棋子決定陣營！';
+      if (mode === 'xiangqi') {
+        dualDesc.innerHTML = '兩位玩家在同一台裝置上輪流走棋，<br>🔴 紅方先手、⚫ 黑方後手，將死對方即獲勝！';
+      } else if (mode === 'gomoku') {
+        dualDesc.innerHTML = '兩位玩家在同一台裝置上輪流落子，<br>⚫ 黑方先手、⚪ 白方後手，先連成 5 子獲勝！';
+      } else if (mode === 'othello') {
+        dualDesc.innerHTML = '兩位玩家在同一台裝置上輪流夾翻，<br>⚫ 黑方先手，最後棋子多的一方獲勝！';
+      } else {
+        dualDesc.innerHTML = '兩位玩家在同一台 iPad 上輪流翻棋與吃子，<br>第一位翻開的棋子決定陣營！';
+      }
     }
     showOpponents();
   }
@@ -395,6 +409,20 @@ const GameApp = (() => {
       XiangqiGame.start({ playType: 'single', opponentKey: key });
       return;
     }
+    if (ruleMode === 'gomoku' && typeof GomokuApp !== 'undefined') {
+      gameSessionId++;
+      closeModals();
+      showScreen('screen-gomoku');
+      GomokuApp.start({ playType: 'single', opponentKey: key, onExit: showHome, onSfx: playSynthSfx });
+      return;
+    }
+    if (ruleMode === 'othello' && typeof OthelloApp !== 'undefined') {
+      gameSessionId++;
+      closeModals();
+      showScreen('screen-othello');
+      OthelloApp.start({ playType: 'single', opponentKey: key, onExit: showHome, onSfx: playSynthSfx });
+      return;
+    }
     startNewGame();
   }
 
@@ -406,6 +434,20 @@ const GameApp = (() => {
       gameSessionId++;
       closeModals();
       XiangqiGame.start({ playType: 'dual' });
+      return;
+    }
+    if (ruleMode === 'gomoku' && typeof GomokuApp !== 'undefined') {
+      gameSessionId++;
+      closeModals();
+      showScreen('screen-gomoku');
+      GomokuApp.start({ playType: 'dual', onExit: showHome, onSfx: playSynthSfx });
+      return;
+    }
+    if (ruleMode === 'othello' && typeof OthelloApp !== 'undefined') {
+      gameSessionId++;
+      closeModals();
+      showScreen('screen-othello');
+      OthelloApp.start({ playType: 'dual', onExit: showHome, onSfx: playSynthSfx });
       return;
     }
     startNewGame();
@@ -495,6 +537,17 @@ const GameApp = (() => {
     if (inGameBtn) inGameBtn.textContent = icon;
     const xqSoundBtn = document.getElementById('xq-btn-sound');
     if (xqSoundBtn) xqSoundBtn.textContent = icon;
+    const gmSoundBtn = document.getElementById('gm-btn-sound');
+    if (gmSoundBtn) gmSoundBtn.textContent = icon;
+    const otSoundBtn = document.getElementById('ot-btn-sound');
+    if (otSoundBtn) otSoundBtn.textContent = icon;
+    if (!soundEnabled && currentAudio) {
+      try {
+        currentAudio.pause();
+        currentAudio.currentTime = 0;
+      } catch (e) {}
+      currentAudio = null;
+    }
     if (soundEnabled) {
       initAudioContext();
       playSynthSfx('combo');
@@ -897,16 +950,12 @@ const GameApp = (() => {
           // 翻出同陣營友軍 -> 揭曉成功，但不能吃，結束連吃
           updateStatusTip(`🛡️ 衝暗棋翻出自己人的【${targetPiece.color === 'red' ? '紅' : '黑'}・${targetPiece.name}】！無法吃子，揭曉成功，換對方行動。`);
           isActionLocked = false;
-          renderBoard();
-          renderGraveyards();
-          finishCombo();
+          endFailedBlindAttack();
         } else {
           // 翻出敵方但吃不下 (例如士翻出帥、或馬翻出車、或帥翻出兵)
           updateStatusTip(`⚠️ 衝暗棋翻出比自己大的【${targetPiece.color === 'red' ? '紅' : '黑'}・${targetPiece.name}】！【${attacker.name}】吃不下，揭曉成功，換對方行動。`);
           isActionLocked = false;
-          renderBoard();
-          renderGraveyards();
-          finishCombo();
+          endFailedBlindAttack();
         }
       }, 700);
 
@@ -941,9 +990,7 @@ const GameApp = (() => {
         } else {
           updateStatusTip(`🛡️ 炮跳過去揭曉發現是自己人的【${targetPiece.name}】！無法吃子，揭曉成功，炮返回原位。`);
           isActionLocked = false;
-          renderBoard();
-          renderGraveyards();
-          finishCombo();
+          endFailedBlindAttack();
         }
       }, 700);
 
@@ -1013,12 +1060,23 @@ const GameApp = (() => {
     }
   }
 
+  function endFailedBlindAttack() {
+    if (comboActive) {
+      finishCombo();
+    } else {
+      selectedPos = null;
+      validTargets = [];
+      renderBoard();
+      renderGraveyards();
+      endTurn();
+    }
+  }
+
   function finishCombo() {
     if (isActionLocked || !comboActive) return;
     comboActive = false;
     comboPos = null;
     comboCount = 0;
-    showComboBanner(false);
     selectedPos = null;
     validTargets = [];
     showComboBanner(false);
@@ -1047,6 +1105,13 @@ const GameApp = (() => {
     showComboBanner(false);
 
     if (checkGameOverCondition()) return;
+
+    if (typeof DadEngine !== 'undefined' && typeof DadEngine.computeHash === 'function' && playerColor && opponentColor) {
+      try {
+        const h = DadEngine.computeHash(buildPublicSnapshotForDad());
+        turnHistoryHashes[h] = (turnHistoryHashes[h] || 0) + 1;
+      } catch (e) {}
+    }
 
     if (playType === 'single') {
       currentTurn = (currentTurn === 'player') ? 'opponent' : 'player';
@@ -2787,6 +2852,15 @@ const GameApp = (() => {
     renderLeaderboard();
   }
 
+  function escapeHtml(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
   function renderLeaderboard() {
     const lb = getLeaderboardForBoard(activeLeaderboardBoard);
     const tbody = document.getElementById('leaderboard-tbody');
@@ -2816,10 +2890,10 @@ const GameApp = (() => {
       return `
         <tr class="${rankClass}">
           <td><strong>${rankIcon}</strong></td>
-          <td style="font-weight: bold; color: #fff;">${row.name}</td>
-          <td style="color: #ffd54f; font-weight: bold;">${row.score}</td>
-          <td>${row.opponent}</td>
-          <td>${row.mode}</td>
+          <td style="font-weight: bold; color: #fff;">${escapeHtml(row.name)}</td>
+          <td style="color: #ffd54f; font-weight: bold;">${escapeHtml(row.score)}</td>
+          <td>${escapeHtml(row.opponent)}</td>
+          <td>${escapeHtml(row.mode)}</td>
         </tr>
       `;
     }).join('');
@@ -2865,7 +2939,7 @@ const GameApp = (() => {
     } catch (e) {}
 
     const oppName = OPPONENT_PROFILES[opponentKey].name;
-    const modeName = (ruleMode === 'lianqi') ? '🔥 連棋' : '🎯 象棋';
+    const modeName = (ruleMode === 'lianqi') ? '🔥 連棋' : '🎯 暗棋';
 
     const newEntry = {
       name: name,
@@ -3093,6 +3167,7 @@ const GameApp = (() => {
     container.style.setProperty('--board-cols', COLS);
     container.style.setProperty('--board-rows', ROWS);
     container.dataset.board = boardSizeMode;
+    container.classList.toggle('dual-mode', playType === 'dual');
 
     for (let r = 0; r < ROWS; r++) {
       for (let c = 0; c < COLS; c++) {
@@ -3123,6 +3198,9 @@ const GameApp = (() => {
           } else {
             pieceDiv.classList.add('revealed', cell.piece.color);
             pieceDiv.textContent = cell.piece.name;
+            if (playType === 'dual' && opponentColor && cell.piece.color === opponentColor) {
+              pieceDiv.classList.add('dual-facing-opponent');
+            }
             if (cell.revealing) {
               pieceDiv.classList.add('blind-revealing');
             }
