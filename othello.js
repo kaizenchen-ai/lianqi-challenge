@@ -209,10 +209,11 @@ const OthelloApp = (() => {
     sfx('flip');
 
     const next = other(turn);
+    let passMsg = '';
     if (legalMoves(board, next).length > 0) {
       turn = next;
     } else if (legalMoves(board, turn).length > 0) {
-      setStatus(`${next === BLACK ? '⚫ 黑方' : '⚪ 白方'} 無步可走，自動跳過繼續由 ${turn === BLACK ? '⚫ 黑方' : '⚪ 白方'} 行動！`);
+      passMsg = `${next === BLACK ? '⚫ 黑方' : '⚪ 白方'} 無步可走，自動跳過繼續由 ${turn === BLACK ? '⚫ 黑方' : '⚪ 白方'} 行動！`;
     } else {
       finishGame();
       return;
@@ -223,7 +224,7 @@ const OthelloApp = (() => {
       aiThinking = true;
       const sid = sessionId;
       const prof = PROFILES[opponentKey] || PROFILES.eric;
-      setStatus(`🤔 ${prof.name} 正在思考中...`);
+      setStatus(passMsg ? `${passMsg} 🤔 ${prof.name} 正在思考中...` : `🤔 ${prof.name} 正在思考中...`);
       setTimeout(() => {
         if (sid !== sessionId || isOver) return;
         const m = chooseAiMove(board.slice(), WHITE, prof.level);
@@ -232,7 +233,7 @@ const OthelloApp = (() => {
         else finishGame();
       }, 320);
     } else {
-      setStatus(turn === BLACK ? '⚫ 輪到黑方落子。' : '⚪ 輪到白方落子。');
+      setStatus(passMsg || (turn === BLACK ? '⚫ 輪到黑方落子。' : '⚪ 輪到白方落子。'));
     }
   }
 

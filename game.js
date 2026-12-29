@@ -2931,7 +2931,8 @@ const GameApp = (() => {
     const input = document.getElementById('input-player-name');
     if (!input) return;
     const savedName = localStorage.getItem(LAST_PLAYER_NAME_KEY) || '';
-    const name = input.value.trim() || savedName || '無名英雄';
+    const rawName = input.value.trim() || savedName || '無名英雄';
+    const name = rawName.replace(/[<>&"']/g, '').trim() || '無名英雄';
     try {
       if (input.value.trim()) {
         localStorage.setItem(LAST_PLAYER_NAME_KEY, input.value.trim());
@@ -2960,7 +2961,7 @@ const GameApp = (() => {
 
     const inputGroup = document.getElementById('gameover-name-input-group');
     if (inputGroup) {
-      inputGroup.innerHTML = `<span style="color: #a5d6a7; font-weight: bold;">✅ 已成功登錄至排行榜！恭喜 ${name}！</span>`;
+      inputGroup.innerHTML = `<span style="color: #a5d6a7; font-weight: bold;">✅ 已成功登錄至排行榜！恭喜 ${escapeHtml(name)}！</span>`;
     }
     renderLeaderboard();
 

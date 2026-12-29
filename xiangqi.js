@@ -570,19 +570,31 @@ const XiangqiGame = (() => {
       }
     }
     if (repCount >= 3) {
-      let perpetualMover = checked;
-      if (perpetualMover && firstRepIdx >= 0) {
-        for (let i = firstRepIdx; i < history.length; i++) {
-          if (history[i].m && board && (i % 2 === (history.length - 1) % 2) && !history[i].checkedByMover) {
-            perpetualMover = false;
-            break;
-          }
+      let rAllCheck = true, bAllCheck = true;
+      let rCount = 0, bCount = 0;
+      for (let i = firstRepIdx; i < history.length; i++) {
+        const entry = history[i];
+        const mSide = entry.m.piece ? entry.m.piece[0] : (entry.posKey ? entry.posKey[0] : (i % 2 === 0 ? 'r' : 'b'));
+        if (mSide === 'r') {
+          rCount++;
+          if (!entry.checkedByMover) rAllCheck = false;
+        } else {
+          bCount++;
+          if (!entry.checkedByMover) bAllCheck = false;
         }
       }
-      if (perpetualMover) {
-        const msg = `⚠️ ${sideLabel(mover)}連續將軍造成 3 次重複局面，判長將負！`;
+      const rPerp = rCount > 0 && rAllCheck;
+      const bPerp = bCount > 0 && bAllCheck;
+      if (rPerp && !bPerp) {
+        const msg = '⚠️ 🔴 紅方連續將軍造成 3 次重複局面，判長將負！';
         setStatus(msg);
-        endGame(turn, msg);
+        endGame('b', msg);
+        return;
+      }
+      if (bPerp && !rPerp) {
+        const msg = '⚠️ ⚫ 黑方連續將軍造成 3 次重複局面，判長將負！';
+        setStatus(msg);
+        endGame('r', msg);
         return;
       }
       const msg = '🤝 同一局面重複出現 3 次，依規則判定和棋！';
